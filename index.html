@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#004b6b" />
   <title>Herramientas educativas de sismología</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sismología" />
+  <meta name="mobile-web-app-capable" content="yes" />
 
   <!-- Leaflet (para la herramienta de localización) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css">
@@ -222,6 +227,14 @@
       <p class="lead">
         Calculadoras y simuladores para aprender cómo se localiza un sismo, cómo se estima
         su magnitud y cómo funciona un sistema de alerta sísmica.
+      </p>
+      <div id="installBox" style="display:none; text-align:center; margin:-8px 0 22px;">
+        <button id="btnInstall" style="padding:11px 22px; border:none; border-radius:999px; background:#e67e22; color:#fff; font-weight:700; font-size:0.95rem; cursor:pointer;">
+          📲 Instalar como app
+        </button>
+      </div>
+      <p id="iosHint" class="help" style="display:none; margin:-8px 0 22px;">
+        En iPhone/iPad: toca <strong>Compartir</strong> y luego <strong>“Agregar a pantalla de inicio”</strong> para instalarla.
       </p>
       <div class="tool-grid">
         <a class="tool-card" href="#localizacion">
@@ -950,6 +963,31 @@
       navigator.serviceWorker.register("sw.js").catch(() => {});
     });
   }
+
+  /* Botón "Instalar como app" (Android / Chrome / Edge) */
+  (() => {
+    let deferred = null;
+    const box = document.getElementById('installBox');
+    const yaInstalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferred = e;
+      box.style.display = 'block';
+    });
+    document.getElementById('btnInstall').addEventListener('click', async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      await deferred.userChoice;
+      deferred = null;
+      box.style.display = 'none';
+    });
+    window.addEventListener('appinstalled', () => { box.style.display = 'none'; });
+
+    // iPhone/iPad no tienen botón automático: se muestran instrucciones
+    const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (esIOS && !yaInstalada) document.getElementById('iosHint').style.display = 'block';
+  })();
   </script>
 </body>
 </html>
