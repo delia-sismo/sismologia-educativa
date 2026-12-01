@@ -1,0 +1,17 @@
+CÓMO PUBLICAR LA APP (GRATIS)
+
+1. Copia en ESTA carpeta tus imágenes:
+   ssn.png, dgapa.png, ARIG.jpg, CJIG.jpg, CMIG.jpg, MOIG.jpg
+
+2. Sube la carpeta completa a un hosting gratuito con HTTPS, por ejemplo:
+   - GitHub Pages: crea un repositorio público, sube los archivos y en
+     Settings > Pages elige la rama "main". Tu app quedará en
+     https://TU_USUARIO.github.io/NOMBRE_REPO/
+   - Netlify Drop (app.netlify.com/drop): arrastra la carpeta y listo.
+
+3. Abre el enlace en el celular:
+   - Android (Chrome): botón "Instalar como app" o menú ⋮ > "Instalar app".
+   - iPhone (Safari): Compartir > "Agregar a pantalla de inicio".
+
+4. Si después cambias algo, edita sw.js y sube la versión:
+   const CACHE = "sismologia-v2";   (v3, v4...)
