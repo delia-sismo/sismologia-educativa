@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#004b6b" />
+  <title>Herramientas educativas de sismología</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sismología" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <!-- Leaflet (para la herramienta de localización) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+
+  <style>
+    /* =====================================================
+       ESTILOS GENERALES DE LA PLATAFORMA
+       ===================================================== */
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f0f4f7;
+      color: #17212b;
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 900;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.10);
+    }
+    .topbar-inner {
+      max-width: 1150px; margin: auto;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 8px 16px;
+    }
+    .topbar img { height: 46px; object-fit: contain; }
+    .brand {
+      flex: 1; text-align: center; color: #004b6b; font-weight: 700;
+      font-size: 1.05rem; cursor: pointer; text-decoration: none;
+    }
+    nav.tabs {
+      display: flex; justify-content: center; flex-wrap: wrap; gap: 6px;
+      padding: 0 12px 10px;
+    }
+    nav.tabs a {
+      text-decoration: none; color: #004b6b; font-size: 0.88rem; font-weight: 600;
+      padding: 7px 14px; border-radius: 999px; border: 1px solid #cfdbe5; background: #f7fafc;
+    }
+    nav.tabs a:hover { background: #e6f0f6; }
+    nav.tabs a.active { background: #004b6b; color: #fff; border-color: #004b6b; }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* ---------- Inicio ---------- */
+    #inicio .wrap { max-width: 1000px; margin: auto; padding: 28px 18px; }
+    #inicio h1 { text-align: center; color: #004b6b; margin: 0 0 8px; font-size: 1.7rem; }
+    #inicio .lead { text-align: center; color: #444; margin: 0 auto 26px; max-width: 640px; line-height: 1.5; }
+    .tool-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .tool-card {
+      display: block; text-decoration: none; color: inherit;
+      background: #fff; border-radius: 16px; padding: 22px 20px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.10);
+      border-top: 5px solid #004b6b;
+      transition: transform .15s, box-shadow .15s;
+    }
+    .tool-card:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
+    .tool-card .icon { font-size: 2rem; }
+    .tool-card h2 { color: #004b6b; font-size: 1.15rem; margin: 8px 0 6px; }
+    .tool-card p { font-size: 0.9rem; color: #444; line-height: 1.45; margin: 0 0 12px; }
+    .tool-card .go { font-weight: 700; color: #e67e22; font-size: 0.9rem; }
+
+    .agradecimiento {
+      font-size: 0.78rem; text-align: center; color: #333; opacity: 0.85;
+      padding: 18px 12px 26px;
+    }
+
+    /* Sismogramas y zoom (compartido) */
+    figure.sismo {
+      margin: 10px 0 0; border-radius: 12px; border: 1px solid #ccd3da;
+      overflow: hidden; background: #fff;
+    }
+    figure.sismo img { width: 100%; display: block; cursor: zoom-in; }
+    figure.sismo figcaption {
+      font-size: 0.8rem; text-align: center; color: #333;
+      padding: 4px 6px 6px; background: #f7f9fb;
+    }
+    #imgModal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+      z-index: 2000; justify-content: center; align-items: center; cursor: zoom-out;
+    }
+    #imgModal img {
+      max-width: 95%; max-height: 95%; border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    }
+
+    /* Tarjeta angosta (localización y magnitud) */
+    .narrow-card {
+      background: #fff; border-radius: 16px; max-width: 500px;
+      margin: 16px auto; padding: 18px; box-shadow: 0 3px 10px rgba(0,0,0,0.12);
+    }
+    .narrow-card h1 { margin: 0 0 8px; text-align: center; color: #004b6b; font-size: 1.4rem; }
+    .help { font-size: 0.8rem; color: #555; margin-top: 4px; text-align: center; }
+
+    @media (max-width: 800px) {
+      .tool-grid { grid-template-columns: 1fr; }
+      .topbar img { height: 36px; }
+      .brand { font-size: 0.9rem; }
+    }
+
+    /* =====================================================
+       1) LOCALIZACIÓN DE UN SISMO
+       ===================================================== */
+    #localizacion p.desc { margin: 0 0 12px; font-size: 0.9rem; text-align: justify; color: #444; }
+    #localizacion .station-block { border-top: 1px solid #e1e5ea; padding-top: 10px; margin-top: 10px; }
+    #localizacion .station-title { font-weight: 600; color: #004b6b; margin-bottom: 4px; }
+    #localizacion .grid-inputs {
+      display: grid; grid-template-columns: 1.2fr 1.2fr; gap: 8px 12px;
+      align-items: center; margin-bottom: 4px;
+    }
+    #localizacion label { font-size: 0.85rem; color: #333; }
+    #localizacion input[type="number"] {
+      width: 100%; padding: 6px 8px; border-radius: 8px;
+      border: 1px solid #ccd3da; font-size: 0.85rem;
+    }
+    #localizacion .outputs { font-size: 0.83rem; color: #333; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    #localizacion .value { font-weight: 600; color: #111; min-width: 60px; display: inline-block; }
+    #map { width: 100%; height: 320px; border-radius: 12px; border: 1px solid #dde3ea; margin-top: 12px; }
+    #localizacion .epic-info { margin-top: 6px; font-size: 0.82rem; color: #333; text-align: center; }
+    #localizacion .epic-info .value { min-width: 80px; }
+    #localizacion h2 { margin-top: 18px; text-align: center; color: #004b6b; font-size: 1.1rem; }
+
+    /* =====================================================
+       2) CALCULADORA DE MAGNITUD
+       ===================================================== */
+    #magnitud p { font-size: 13px; color: #333; line-height: 1.45; }
+    #magnitud label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; }
+    #magnitud input {
+      width: 100%; padding: 8px 10px; margin-top: 4px;
+      border-radius: 8px; border: 1px solid #ccd3da;
+    }
+    #magnitud button {
+      margin-top: 18px; width: 100%; padding: 12px; background: #004b6b; color: #fff;
+      border: none; border-radius: 10px; font-size: 16px; cursor: pointer;
+    }
+    #magnitud button:hover { background: #003c57; }
+    #magnitud .resultado { margin-top: 14px; font-size: 18px; font-weight: bold; text-align: center; color: #222; }
+    #magnitud .nota { margin-top: 8px; font-size: 12px; color: #555; text-align: center; }
+    #nomograma {
+      width: 100%; height: 420px; margin-top: 18px; background: #f8fafc;
+      border-radius: 12px; border: 1px solid #dde3ea;
+    }
+    #nomograma .axis-label { font-size: 11px; fill: #222; }
+    #nomograma .tick-label { font-size: 9px; fill: #444; }
+    #nomograma .axis-line { stroke: #555; stroke-width: 1; }
+    #nomograma .guide-line { stroke: #999; stroke-width: 0.5; stroke-dasharray: 3 3; }
+    #nomograma .mag-line { stroke: #c62828; stroke-width: 2; }
+    #nomograma .point { fill: #c62828; }
+    #magnitud h3 { text-align: center; color: #004b6b; margin-top: 25px; }
+
+    /* =====================================================
+       3) SIMULADOR DE ALERTA SÍSMICA
+       ===================================================== */
+    #alerta .al-header { background: #173f5f; color: #fff; text-align: center; padding: 22px; }
+    #alerta .al-header h1 { margin: 0 0 7px; font-size: 2rem; }
+    #alerta .al-header p { margin: 0; opacity: 0.9; }
+    #alerta .al-main { max-width: 1150px; margin: auto; padding: 25px; }
+    #alerta .intro { text-align: center; margin-bottom: 25px; }
+    #alerta .simulator { display: grid; grid-template-columns: 1.4fr 0.8fr; gap: 20px; }
+    #alerta .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.10); }
+    #alerta .diagram { overflow: hidden; }
+    #alerta svg { width: 100%; height: auto; display: block; }
+    #alerta .controls label { display: block; margin-top: 18px; font-weight: bold; }
+    #alerta input[type="range"] { width: 100%; margin-top: 8px; }
+    #alerta button {
+      width: 100%; margin-top: 25px; padding: 13px; border: none; border-radius: 8px;
+      background: #e67e22; color: #fff; font-size: 1rem; font-weight: bold; cursor: pointer;
+    }
+    #alerta button:hover { background: #cf6d17; }
+    #alerta .results { display: grid; grid-template-columns: repeat(3,1fr); gap: 15px; margin-top: 20px; }
+    #alerta .result { background: #fff; border-radius: 10px; padding: 18px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    #alerta .result h3 { font-size: 0.95rem; margin-top: 0; color: #53616d; }
+    #alerta .number { font-size: 1.8rem; font-weight: bold; color: #173f5f; }
+    #alerta .explanation { margin-top: 25px; }
+    #alerta .steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 15px; }
+    #alerta .step { padding: 15px; border-left: 4px solid #e67e22; background: #f8fafc; }
+    #alerta .formula { background: #edf3f7; border-radius: 8px; padding: 15px; margin-top: 15px; text-align: center; font-size: 1.1rem; }
+    #alerta .note { font-size: 0.85rem; color: #66727c; margin-top: 20px; }
+    #alerta .al-footer { text-align: center; margin-top: 30px; padding: 20px; color: #65727e; font-size: 0.85rem; }
+    @media (max-width: 800px) {
+      #alerta .simulator { grid-template-columns: 1fr; }
+      #alerta .results, #alerta .steps { grid-template-columns: 1fr; }
+      #alerta .al-header h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =====================================================
+       ENCABEZADO Y MENÚ
+       ===================================================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <img src="ssn.png" alt="Servicio Sismológico Nacional">
+      <a class="brand" href="#inicio">Herramientas educativas de sismología</a>
+      <img src="dgapa.png" alt="DGAPA UNAM">
+    </div>
+    <nav class="tabs">
+      <a href="#inicio" data-view="inicio">Inicio</a>
+      <a href="#localizacion" data-view="localizacion">📍 Localización</a>
+      <a href="#magnitud" data-view="magnitud">📏 Magnitud</a>
+      <a href="#alerta" data-view="alerta">🚨 Alerta sísmica</a>
+    </nav>
+  </header>
+
+  <!-- =====================================================
+       INICIO
+       ===================================================== -->
+  <section id="inicio" class="view">
+    <div class="wrap">
+      <h1>Elige una herramienta</h1>
+      <p class="lead">
+        Calculadoras y simuladores para aprender cómo se localiza un sismo, cómo se estima
+        su magnitud y cómo funciona un sistema de alerta sísmica.
+      </p>
+      <div id="installBox" style="display:none; text-align:center; margin:-8px 0 22px;">
+        <button id="btnInstall" style="padding:11px 22px; border:none; border-radius:999px; background:#e67e22; color:#fff; font-weight:700; font-size:0.95rem; cursor:pointer;">
+          📲 Instalar como app
+        </button>
+      </div>
+      <p id="iosHint" class="help" style="display:none; margin:-8px 0 22px;">
+        En iPhone/iPad: toca <strong>Compartir</strong> y luego <strong>“Agregar a pantalla de inicio”</strong> para instalarla.
+      </p>
+      <div class="tool-grid">
+        <a class="tool-card" href="#localizacion">
+          <div class="icon">📍</div>
+          <h2>Localización de un sismo</h2>
+          <p>Lee los arribos de las ondas P y S en tres estaciones y ubica el epicentro por triangulación sobre el mapa.</p>
+          <span class="go">Abrir →</span>
+        </a>
+        <a class="tool-card" href="#magnitud">
+          <div class="icon">📏</div>
+          <h2>Calculadora de magnitud (ML)</h2>
+          <p>Con el tiempo S−P y la amplitud máxima, traza la recta en el nomograma tipo Richter y obtén la magnitud.</p>
+          <span class="go">Abrir →</span>
+        </a>
+        <a class="tool-card" href="#alerta">
+          <div class="icon">🚨</div>
+          <h2>Simulador de alerta sísmica</h2>
+          <p>Compara la llegada de la onda S con la de la alerta y calcula el tiempo de oportunidad según la distancia.</p>
+          <span class="go">Abrir →</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================
+       1) LOCALIZACIÓN DE UN SISMO
+       ===================================================== -->
+  <section id="localizacion" class="view">
+    <div class="narrow-card">
+      <h1>Localización de un sismo</h1>
+      <p class="desc">
+        Esta herramienta permite localizar un sismo usando el método clásico de <strong>triangulación</strong>,
+        basado en la diferencia de tiempos entre el arribo de la onda <strong>P</strong> y la onda <strong>S</strong>.
+        Para cada estación, debes leer en el sismograma los instantes en que llega la onda P y la onda S.
+        La diferencia <strong>(S − P)</strong> se relaciona con la distancia aproximada al epicentro usando una velocidad
+        promedio. La intersección de los círculos define la zona posible del epicentro.
+      </p>
+
+      <div class="station-block" data-id="ARIG">
+        <div class="station-title">Estación ARIG</div>
+        <div class="grid-inputs">
+          <label for="p_ARIG">P (s)</label>
+          <input type="number" id="p_ARIG" step="0.1" inputmode="decimal">
+          <label for="s_ARIG">S (s)</label>
+          <input type="number" id="s_ARIG" step="0.1" inputmode="decimal">
+        </div>
+        <div class="outputs">
+          <div>S−P: <span id="sp_ARIG" class="value">—</span> s</div>
+          <div>Distancia: <span id="dist_ARIG" class="value">—</span> km</div>
+        </div>
+      </div>
+
+      <div class="station-block" data-id="CJIG">
+        <div class="station-title">Estación CJIG</div>
+        <div class="grid-inputs">
+          <label for="p_CJIG">P (s)</label>
+          <input type="number" id="p_CJIG" step="0.1" inputmode="decimal">
+          <label for="s_CJIG">S (s)</label>
+          <input type="number" id="s_CJIG" step="0.1" inputmode="decimal">
+        </div>
+        <div class="outputs">
+          <div>S−P: <span id="sp_CJIG" class="value">—</span> s</div>
+          <div>Distancia: <span id="dist_CJIG" class="value">—</span> km</div>
+        </div>
+      </div>
+
+      <div class="station-block" data-id="MOIG">
+        <div class="station-title">Estación MOIG</div>
+        <div class="grid-inputs">
+          <label for="p_MOIG">P (s)</label>
+          <input type="number" id="p_MOIG" step="0.1" inputmode="decimal">
+          <label for="s_MOIG">S (s)</label>
+          <input type="number" id="s_MOIG" step="0.1" inputmode="decimal">
+        </div>
+        <div class="outputs">
+          <div>S−P: <span id="sp_MOIG" class="value">—</span> s</div>
+          <div>Distancia: <span id="dist_MOIG" class="value">—</span> km</div>
+        </div>
+      </div>
+
+      <div id="map"></div>
+      <p class="help">
+        La intersección de las circunferencias aproxima la localización del epicentro.
+        Haz clic en el mapa para marcar manualmente ese punto.
+      </p>
+
+      <div class="epic-info">
+        Punto marcado en el mapa:<br>
+        Latitud: <span id="epicLat" class="value">—</span>°
+        &nbsp;|&nbsp;
+        Longitud: <span id="epicLon" class="value">—</span>°
+      </div>
+
+      <h2>Sismogramas</h2>
+      <p class="help">Toca la imagen para hacer zoom.</p>
+
+      <figure class="sismo">
+        <img src="ARIG.jpg" alt="Sismograma ARIG">
+        <figcaption>Sismograma de la estación ARIG</figcaption>
+      </figure>
+      <figure class="sismo">
+        <img src="CJIG.jpg" alt="Sismograma CJIG">
+        <figcaption>Sismograma de la estación CJIG</figcaption>
+      </figure>
+      <figure class="sismo">
+        <img src="MOIG.jpg" alt="Sismograma MOIG">
+        <figcaption>Sismograma de la estación MOIG</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- =====================================================
+       2) CALCULADORA DE MAGNITUD
+       ===================================================== -->
+  <section id="magnitud" class="view">
+    <div class="narrow-card">
+      <h1>Calculadora de Magnitud (ML)</h1>
+
+      <p><strong>Magnitud sísmica:</strong> es una medida del tamaño de un sismo basada en la energía radiada. No es lo mismo que la intensidad; la magnitud es una cantidad única para el evento, mientras que la intensidad varía según la distancia y condiciones del lugar.</p>
+
+      <p>Aunque se popularizó como “escala de Richter”, en realidad hoy se emplean distintas escalas según el tipo de registro y distancia, como <em>ML</em> (local), <em>mb</em> (ondas compresionales), <em>MS</em> (superficiales) y <em>Mw</em> (momento sísmico). La figura de esta calculadora usa un nomograma tipo Richter para fines educativos.</p>
+
+      <p><strong>Instrucciones:</strong><br>
+        1) Observa en el sismograma el arribo de la onda P y de la onda S.<br>
+        2) Ingresa sus tiempos en segundos.<br>
+        3) Mide la amplitud máxima en mm del trazado.<br>
+        4) La línea distancia–amplitud trazada sobre el nomograma dará la magnitud aproximada.
+      </p>
+
+      <label for="mag_p">Tiempo de arribo P (s)</label>
+      <input type="number" id="mag_p" step="0.01" />
+
+      <label for="mag_s">Tiempo de arribo S (s)</label>
+      <input type="number" id="mag_s" step="0.01" />
+
+      <label for="mag_amp">Amplitud máxima (mm)</label>
+      <input type="number" id="mag_amp" step="0.01" />
+
+      <button id="btnML">Calcular magnitud y trazar recta</button>
+
+      <div class="resultado" id="resultado"></div>
+      <div class="nota">Nomograma educativo basado en relación distancia–amplitud.</div>
+
+      <svg id="nomograma" viewBox="0 0 320 420">
+        <g id="axes"></g>
+        <g id="plot"></g>
+      </svg>
+
+      <h3>Sismogramas</h3>
+      <p class="help" style="margin-top:0;">Lecturas para el ejercicio. Toca la imagen para hacer zoom.</p>
+
+      <figure class="sismo">
+        <img src="ARIG.jpg" alt="Sismograma ARIG">
+        <figcaption>Sismograma de la estación ARIG</figcaption>
+      </figure>
+      <figure class="sismo">
+        <img src="CMIG.jpg" alt="Sismograma CMIG">
+        <figcaption>Sismograma de la estación CMIG</figcaption>
+      </figure>
+      <figure class="sismo">
+        <img src="MOIG.jpg" alt="Sismograma MOIG">
+        <figcaption>Sismograma de la estación MOIG</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- =====================================================
+       3) SIMULADOR DE ALERTA SÍSMICA
+       ===================================================== -->
+  <section id="alerta" class="view">
+    <div class="al-header">
+      <h1>🌎 Simulador de Alerta Sísmica</h1>
+      <p>Distancia, propagación de ondas y tiempo de oportunidad</p>
+    </div>
+
+    <div class="al-main">
+      <div class="intro">
+        <h2>¿Por qué una alerta puede llegar antes que las ondas sísmicas?</h2>
+        <p>
+          La alerta sísmica no predice los sismos. Detecta un sismo que ya ocurrió
+          y aprovecha que la información puede transmitirse más rápidamente
+          que las ondas sísmicas.
+        </p>
+      </div>
+
+      <div class="simulator">
+        <div class="card diagram">
+          <svg viewBox="0 0 760 360">
+            <rect x="0" y="0" width="760" height="240" fill="#eaf4fb"/>
+            <path d="M0 240 Q100 200 180 235 Q280 260 380 225 Q480 200 570 235 Q660 255 760 220 L760 360 L0 360 Z" fill="#c99b67"/>
+
+            <circle cx="105" cy="285" r="9" fill="#d63031"/>
+            <line x1="105" y1="285" x2="105" y2="235" stroke="#d63031" stroke-width="3"/>
+            <text x="105" y="215" text-anchor="middle" font-size="18" font-weight="bold">Epicentro</text>
+            <text x="105" y="320" text-anchor="middle" font-size="14">Hipocentro</text>
+
+            <g transform="translate(155 185)">
+              <rect x="-15" y="25" width="30" height="30" fill="#34495e"/>
+              <line x1="0" y1="25" x2="0" y2="0" stroke="#34495e" stroke-width="4"/>
+              <path d="M-12 12 Q0 0 12 12" fill="none" stroke="#34495e" stroke-width="3"/>
+              <path d="M-20 5 Q0 -15 20 5" fill="none" stroke="#34495e" stroke-width="3"/>
+              <text x="0" y="75" text-anchor="middle" font-size="14">Sensor</text>
+            </g>
+
+            <g transform="translate(640 165)">
+              <rect x="0" y="35" width="45" height="70" fill="#46637f"/>
+              <rect x="50" y="15" width="50" height="90" fill="#36516a"/>
+              <rect x="15" y="50" width="8" height="10" fill="white"/>
+              <rect x="65" y="30" width="8" height="10" fill="white"/>
+              <text x="50" y="135" text-anchor="middle" font-size="18" font-weight="bold">Ciudad</text>
+            </g>
+
+            <line x1="120" y1="265" x2="650" y2="265" stroke="#777" stroke-width="2" stroke-dasharray="8 8"/>
+
+            <g id="wave" transform="translate(120 265)">
+              <circle cx="0" cy="0" r="15" fill="#e74c3c"/>
+              <circle cx="0" cy="0" r="27" fill="none" stroke="#e74c3c" stroke-width="3"/>
+              <text x="0" y="-38" text-anchor="middle" font-size="16" font-weight="bold" fill="#c0392b">Onda S</text>
+            </g>
+
+            <path d="M165 160 C300 70 500 70 650 160" fill="none" stroke="#2980b9" stroke-width="4" stroke-dasharray="9 7"/>
+
+            <g id="signal" transform="translate(165 160)">
+              <circle cx="0" cy="0" r="11" fill="#2980b9"/>
+              <text x="0" y="-20" text-anchor="middle" font-size="16" font-weight="bold" fill="#21618c">Alerta</text>
+            </g>
+
+            <text id="distanceSVG" x="385" y="300" text-anchor="middle" font-size="17">300 km</text>
+          </svg>
+        </div>
+
+        <div class="card controls">
+          <h2>Parámetros</h2>
+
+          <label>Distancia fuente–ciudad: <span id="distanceValue">300</span> km</label>
+          <input id="distance" type="range" min="50" max="600" step="10" value="300">
+
+          <label>Velocidad de la onda S: <span id="velocityValue">3.5</span> km/s</label>
+          <input id="velocity" type="range" min="2.5" max="5" step="0.1" value="3.5">
+
+          <label>Detección + procesamiento: <span id="processingValue">8</span> s</label>
+          <input id="processing" type="range" min="1" max="30" step="1" value="8">
+
+          <label>Tiempo de comunicación: <span id="communicationValue">2</span> s</label>
+          <input id="communication" type="range" min="0" max="10" step="0.5" value="2">
+
+          <button id="simulate">▶ Iniciar simulación</button>
+        </div>
+      </div>
+
+      <div class="results">
+        <div class="result">
+          <h3>Llegada de la onda S</h3>
+          <div class="number" id="waveTime">85.7 s</div>
+          <p>t = R / V<sub>S</sub></p>
+        </div>
+        <div class="result">
+          <h3>Llegada de la alerta</h3>
+          <div class="number" id="alertTime">10.0 s</div>
+          <p>detección + comunicación</p>
+        </div>
+        <div class="result">
+          <h3>Tiempo de oportunidad</h3>
+          <div class="number" id="opportunity">75.7 s</div>
+          <p id="message">La alerta llega antes que la onda S.</p>
+        </div>
+      </div>
+
+      <div class="card explanation">
+        <h2>¿Qué está ocurriendo?</h2>
+        <div class="steps">
+          <div class="step">
+            <strong>1. Ocurre el sismo</strong>
+            <p>Las ondas sísmicas comienzan a propagarse desde la fuente.</p>
+          </div>
+          <div class="step">
+            <strong>2. El sismo es detectado</strong>
+            <p>Sensores cercanos registran el movimiento y el sistema procesa la información.</p>
+          </div>
+          <div class="step">
+            <strong>3. Se transmite la alerta</strong>
+            <p>La señal puede llegar a una ciudad distante antes que las ondas sísmicas.</p>
+          </div>
+        </div>
+
+        <div class="formula">
+          t<sub>S</sub> = R / V<sub>S</sub>
+          &nbsp;&nbsp;&nbsp;
+          t<sub>alerta</sub> = t<sub>detección</sub> + t<sub>comunicación</sub>
+          <br><br>
+          <strong>Tiempo de oportunidad = t<sub>S</sub> − t<sub>alerta</sub></strong>
+        </div>
+
+        <p class="note">
+          Este simulador es un modelo educativo simplificado.
+          Los sistemas reales de alerta sísmica consideran múltiples estaciones,
+          algoritmos de detección y estimación, características de la fuente,
+          trayectorias de propagación y otros factores.
+        </p>
+      </div>
+
+      <div class="al-footer">Herramienta educativa para la enseñanza de sismología</div>
+    </div>
+  </section>
+
+  <!-- AGRADECIMIENTO (común a todas las vistas) -->
+  <div class="agradecimiento">
+    <strong>Gracias al proyecto PAPIME PE107023</strong><br>
+    por los recursos proporcionados para la elaboración de estas herramientas.
+  </div>
+
+  <!-- Modal de zoom (compartido) -->
+  <div id="imgModal">
+    <img id="modalImg" src="" alt="Zoom sismograma">
+  </div>
+
+  <script>
+  /* =======================================================
+     1) LOCALIZACIÓN DE UN SISMO
+     ======================================================= */
+  const Localizacion = (() => {
+    const stationData = {
+      AAIG:{lat:21.9684567, lon:-102.3802},
+      ACIG:{lat:19.984542, lon:-99.88239},
+      ANIG:{lat:21.053822, lon:-104.520706},
+      ARIG:{lat:18.280492, lon:-100.347494},
+      BCIG:{lat:27.544763, lon:-105.412656},
+      CAIG:{lat:17.048585, lon:-100.267253},
+      CCIG:{lat:16.2818, lon:-92.1368},
+      CGIG:{lat:30.365044, lon:-107.977352},
+      CJIG:{lat:19.49943, lon:-105.043867},
+      CMIG:{lat:17.091, lon:-94.8838},
+      CRIG:{lat:16.736338, lon:-99.131171},
+      CSIG:{lat:26.836, lon:-108.371},
+      DAIG:{lat:17.021305, lon:-99.650691},
+      DHIG:{lat:20.3003, lon:-99.035468},
+      FTIG:{lat:17.907928, lon:-98.132664},
+      GTIG:{lat:23.066908, lon:-99.169127},
+      HLIG:{lat:17.829967, lon:-97.803575},
+      HPIG:{lat:26.936794, lon:-105.664017},
+      HSIG:{lat:29.019754, lon:-110.94928},
+      HUIG:{lat:15.76922, lon:-96.10835},
+      IGIG:{lat:20.753042, lon:-101.327803},
+      LNIG:{lat:24.898167, lon:-99.465617},
+      LPIG:{lat:24.100999, lon:-110.309311},
+      LVIG:{lat:19.72622, lon:-96.4185},
+      MAIG:{lat:23.183967, lon:-106.425517},
+      MBIG:{lat:32.407183, lon:-115.19814},
+      MCIG:{lat:27.877093, lon:-101.483627},
+      MEIG:{lat:17.925167, lon:-99.619758},
+      MGIG:{lat:17.233614, lon:-98.633759},
+      MMIG:{lat:18.288528, lon:-103.345565},
+      MNIG:{lat:25.609308, lon:-100.285228},
+      MOIG:{lat:19.646812, lon:-101.227135},
+      MYIG:{lat:20.948069, lon:-89.639614},
+      NZIG:{lat:30.373054, lon:-109.554158},
+      OXIG:{lat:17.072548, lon:-96.7329},
+      PCIG:{lat:15.70462, lon:-93.21895},
+      PDIG:{lat:25.04023, lon:-105.395923},
+      PEIG:{lat:15.99769, lon:-97.14755},
+      PLIG:{lat:18.392194, lon:-99.502368},
+      PNIG:{lat:16.3928, lon:-98.127372},
+      PPIG:{lat:19.06705, lon:-98.628148},
+      PZIG:{lat:19.329, lon:-99.178},
+      RPIG:{lat:21.88492, lon:-99.982753},
+      SCIG:{lat:18.967037, lon:-91.186588},
+      SPIG:{lat:31.04597, lon:-115.466025},
+      SRIG:{lat:27.319827, lon:-112.241057},
+      SSIG:{lat:24.8164483, lon:-107.14489},
+      TEIG:{lat:20.226, lon:-88.276},
+      TGIG:{lat:16.77821, lon:-93.122278},
+      THIG:{lat:14.8823, lon:-92.2958},
+      TJIG:{lat:32.433376, lon:-116.67625},
+      TLIG:{lat:17.562652, lon:-98.5665},
+      TMIG:{lat:19.348953, lon:-102.311172},
+      TOIG:{lat:18.0956833, lon:-97.0646133},
+      TPIG:{lat:18.42021, lon:-97.361985},
+      TSIG:{lat:25.604786, lon:-109.046506},
+      TUIG:{lat:18.03375, lon:-94.42254},
+      TXIG:{lat:17.2532217, lon:-97.7676667},
+      YAIG:{lat:18.862517, lon:-99.066987},
+      YOIG:{lat:16.856545, lon:-97.54565},
+      ZAIG:{lat:22.769176, lon:-102.567122},
+      ZIIG:{lat:17.606869, lon:-101.4644987}
+    };
+
+    const RAYLEIGH_SPEED = 8; // km/s aprox para el ejercicio (factor distancia = (S−P)·8)
+
+    let map = null;
+    let epicenterMarker = null;
+
+    // El mapa se crea la primera vez que se abre la vista
+    // (Leaflet no calcula bien su tamaño si el contenedor está oculto).
+    function initMap() {
+      map = L.map('map').setView([19.2, -102.5], 6);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+
+      Object.keys(stationData).forEach(id => {
+        const st = stationData[id];
+        const marker = L.marker([st.lat, st.lon]).addTo(map);
+        marker.bindTooltip(id, {
+          permanent: true, direction: "top", offset: [0, -10], className: "station-tooltip"
+        }).openTooltip();
+        marker.bindPopup(`<b>${id}</b><br>Lat: ${st.lat.toFixed(4)}°<br>Lon: ${st.lon.toFixed(4)}°`);
+      });
+
+      map.on('click', e => {
+        const lat = e.latlng.lat;
+        const lon = e.latlng.lng;
+        if (epicenterMarker) map.removeLayer(epicenterMarker);
+        epicenterMarker = L.marker(e.latlng, { draggable: false }).addTo(map);
+        epicenterMarker.bindPopup(
+          `<b>Punto marcado</b><br>Lat: ${lat.toFixed(4)}°<br>Lon: ${lon.toFixed(4)}°`
+        ).openPopup();
+        document.getElementById('epicLat').textContent = lat.toFixed(4);
+        document.getElementById('epicLon').textContent = lon.toFixed(4);
+      });
+
+      // Dibuja círculos si ya había datos capturados
+      ['ARIG', 'CJIG', 'MOIG'].forEach(updateStation);
+    }
+
+    function updateStation(id) {
+      const P = parseFloat(document.getElementById('p_' + id).value);
+      const S = parseFloat(document.getElementById('s_' + id).value);
+      const spSpan = document.getElementById('sp_' + id);
+      const distSpan = document.getElementById('dist_' + id);
+      const st = stationData[id];
+      if (!st) return;
+
+      if (st.circle && map) { map.removeLayer(st.circle); st.circle = null; }
+
+      if (!isFinite(P) || !isFinite(S) || S <= P) {
+        spSpan.textContent = '—';
+        distSpan.textContent = '—';
+        return;
+      }
+
+      const sp = S - P;
+      const distKm = sp * RAYLEIGH_SPEED;
+      spSpan.textContent = sp.toFixed(1);
+      distSpan.textContent = distKm.toFixed(1);
+
+      if (!map) return;
+      st.circle = L.circle([st.lat, st.lon], {
+        radius: distKm * 1000,
+        color: '#c62828', weight: 2, fillColor: '#f44336', fillOpacity: 0.15
+      }).addTo(map);
+    }
+
+    ['ARIG', 'CJIG', 'MOIG'].forEach(id => {
+      document.getElementById('p_' + id).addEventListener('input', () => updateStation(id));
+      document.getElementById('s_' + id).addEventListener('input', () => updateStation(id));
+    });
+
+    return {
+      onShow() {
+        if (!map) initMap();
+        setTimeout(() => map.invalidateSize(), 50);
+      },
+      onHide() {}
+    };
+  })();
+
+  /* =======================================================
+     2) CALCULADORA DE MAGNITUD
+     ======================================================= */
+  const Magnitud = (() => {
+    const dMin = 5, dMax = 600;
+    const aMin = 0.1, aMax = 200;
+    const mMin = 0, mMax = 6;
+
+    const svgHeight = 420, topMargin = 30, bottomMargin = 40;
+    const axisHeight = svgHeight - topMargin - bottomMargin;
+    const xDist = 50, xMag = 160, xAmp = 270;
+
+    // Calibración: M = 0 ↔ 5 km,  M = 6 ↔ 350 km
+    const logD0 = Math.log10(5);
+    const logD6 = Math.log10(350);
+    const slopeMag = (logD6 - logD0) / 6.0;
+    const ns = "http://www.w3.org/2000/svg";
+
+    function yFromLog(value, vMin, vMax) {
+      const t = (Math.log10(value) - Math.log10(vMin)) / (Math.log10(vMax) - Math.log10(vMin));
+      return topMargin + (1 - t) * axisHeight;
+    }
+    function yFromMag(M) {
+      const logDM = logD0 + slopeMag * M;
+      const t = (logDM - Math.log10(dMin)) / (Math.log10(dMax) - Math.log10(dMin));
+      return topMargin + (1 - t) * axisHeight;
+    }
+    function magFromY(y) {
+      const t = ((topMargin + axisHeight) - y) / axisHeight;
+      const logDM = Math.log10(dMin) + t * (Math.log10(dMax) - Math.log10(dMin));
+      return (logDM - logD0) / slopeMag;
+    }
+
+    function drawAxes() {
+      const axes = document.getElementById("axes");
+      axes.innerHTML = "";
+      function line(x1, y1, x2, y2, cls) {
+        const el = document.createElementNS(ns, "line");
+        el.setAttribute("x1", x1); el.setAttribute("y1", y1);
+        el.setAttribute("x2", x2); el.setAttribute("y2", y2);
+        el.setAttribute("class", cls);
+        axes.appendChild(el);
+      }
+      function textEl(x, y, txt, anchor = "middle", cls = "axis-label") {
+        const el = document.createElementNS(ns, "text");
+        el.setAttribute("x", x); el.setAttribute("y", y);
+        el.setAttribute("text-anchor", anchor); el.setAttribute("class", cls);
+        el.textContent = txt;
+        axes.appendChild(el);
+      }
+
+      line(xDist, topMargin, xDist, topMargin + axisHeight, "axis-line");
+      line(xMag,  topMargin, xMag,  topMargin + axisHeight, "axis-line");
+      line(xAmp,  topMargin, xAmp,  topMargin + axisHeight, "axis-line");
+
+      textEl(xDist, 18, "DISTANCIA (km)");
+      textEl(xMag,  18, "MAGNITUD");
+      textEl(xAmp,  18, "AMPLITUD (mm)");
+
+      [5,10,20,30,50,100,200,300,500].forEach(v => {
+        const y = yFromLog(v, dMin, dMax);
+        line(xDist - 4, y, xDist + 4, y, "axis-line");
+        textEl(xDist - 8, y + 3, v, "end", "tick-label");
+      });
+      for (let m = mMin; m <= mMax; m++) {
+        const y = yFromMag(m);
+        line(xMag - 4, y, xMag + 4, y, "axis-line");
+        textEl(xMag + 8, y + 3, m, "start", "tick-label");
+      }
+      [0.1,0.2,0.5,1,2,5,10,20,50,100,200].forEach(v => {
+        const y = yFromLog(v, aMin, aMax);
+        line(xAmp - 4, y, xAmp + 4, y, "axis-line");
+        textEl(xAmp + 8, y + 3, v, "start", "tick-label");
+      });
+    }
+
+    function limpiar() { document.getElementById("plot").innerHTML = ""; }
+
+    function trazar(dist, ampVal) {
+      const plot = document.getElementById("plot");
+      plot.innerHTML = "";
+      function el(type, attrs) {
+        const e = document.createElementNS(ns, type);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        plot.appendChild(e);
+      }
+      const yD = yFromLog(dist, dMin, dMax);
+      const yA = yFromLog(ampVal, aMin, aMax);
+      const tLine = (xMag - xDist) / (xAmp - xDist);
+      const yCross = yD + tLine * (yA - yD);
+      const ML = magFromY(yCross);
+
+      el("line",   { x1: xDist, y1: yD, x2: xAmp, y2: yA, class: "mag-line" });
+      el("line",   { x1: xDist, y1: yCross, x2: xAmp, y2: yCross, class: "guide-line" });
+      el("circle", { cx: xMag, cy: yCross, r: 4, class: "point" });
+      return ML;
+    }
+
+    function calcularML() {
+      const tP = parseFloat(document.getElementById("mag_p").value);
+      const tS = parseFloat(document.getElementById("mag_s").value);
+      const A  = parseFloat(document.getElementById("mag_amp").value);
+      const resultado = document.getElementById("resultado");
+
+      if (isNaN(tP) || isNaN(tS) || isNaN(A)) {
+        resultado.textContent = "Completa todos los campos."; limpiar(); return;
+      }
+      const SP = tS - tP;
+      if (SP <= 0) {
+        resultado.textContent = "S debe ser mayor que P."; limpiar(); return;
+      }
+      const dist = SP * 8; // km
+      if (dist < dMin || dist > dMax || A < aMin || A > aMax) {
+        resultado.textContent = "Valores fuera del rango del nomograma."; limpiar(); return;
+      }
+      const ML = trazar(dist, A);
+      resultado.textContent = `Magnitud estimada: ${ML.toFixed(2)}`;
+    }
+
+    document.getElementById("btnML").addEventListener("click", calcularML);
+    drawAxes();
+
+    return { onShow() {}, onHide() {} };
+  })();
+
+  /* =======================================================
+     3) SIMULADOR DE ALERTA SÍSMICA
+     ======================================================= */
+  const Alerta = (() => {
+    const distance = document.getElementById("distance");
+    const velocity = document.getElementById("velocity");
+    const processing = document.getElementById("processing");
+    const communication = document.getElementById("communication");
+    const wave = document.getElementById("wave");
+    const signal = document.getElementById("signal");
+    const button = document.getElementById("simulate");
+    let animation = null;
+
+    function calculate() {
+      const R = Number(distance.value);
+      const Vs = Number(velocity.value);
+      const processingTime = Number(processing.value);
+      const communicationTime = Number(communication.value);
+
+      const waveArrival = R / Vs;
+      const alertArrival = processingTime + communicationTime;
+      const opportunity = waveArrival - alertArrival;
+
+      document.getElementById("distanceValue").textContent = R;
+      document.getElementById("velocityValue").textContent = Vs.toFixed(1);
+      document.getElementById("processingValue").textContent = processingTime;
+      document.getElementById("communicationValue").textContent = communicationTime;
+      document.getElementById("distanceSVG").textContent = R + " km";
+      document.getElementById("waveTime").textContent = waveArrival.toFixed(1) + " s";
+      document.getElementById("alertTime").textContent = alertArrival.toFixed(1) + " s";
+      document.getElementById("opportunity").textContent = opportunity.toFixed(1) + " s";
+
+      const message = document.getElementById("message");
+      if (opportunity > 0) message.textContent = "La alerta llega antes que la onda S.";
+      else if (opportunity === 0) message.textContent = "La alerta y la onda S llegan aproximadamente al mismo tiempo.";
+      else message.textContent = "La onda S llegaría antes que la alerta.";
+
+      return { waveArrival, alertArrival };
+    }
+
+    function resetAnimation() {
+      if (animation) { cancelAnimationFrame(animation); animation = null; }
+      wave.setAttribute("transform", "translate(120 265)");
+      signal.setAttribute("transform", "translate(165 160)");
+      button.textContent = "▶ Iniciar simulación";
+    }
+
+    [distance, velocity, processing, communication].forEach(control => {
+      control.addEventListener("input", () => { resetAnimation(); calculate(); });
+    });
+
+    button.addEventListener("click", () => {
+      if (animation) { resetAnimation(); return; }
+
+      const times = calculate();
+      const maxTime = Math.max(times.waveArrival, times.alertArrival);
+      const animationDuration = 6000;
+      const start = performance.now();
+      button.textContent = "⏸ Detener";
+
+      function animate(now) {
+        const elapsed = ((now - start) / animationDuration) * maxTime;
+        const waveProgress = Math.min(1, elapsed / times.waveArrival);
+        const alertProgress = Math.min(1, elapsed / times.alertArrival);
+
+        const waveX = 120 + 530 * waveProgress;
+        wave.setAttribute("transform", `translate(${waveX} 265)`);
+
+        const alertX = 165 + 485 * alertProgress;
+        const alertY = 160 - 75 * Math.sin(Math.PI * alertProgress);
+        signal.setAttribute("transform", `translate(${alertX} ${alertY})`);
+
+        if (elapsed < maxTime) {
+          animation = requestAnimationFrame(animate);
+        } else {
+          animation = null;
+          button.textContent = "↻ Repetir simulación";
+        }
+      }
+      animation = requestAnimationFrame(animate);
+    });
+
+    calculate();
+
+    // Al salir de la vista se detiene la animación
+    return { onShow() {}, onHide() { resetAnimation(); } };
+  })();
+
+  /* =======================================================
+     NAVEGACIÓN ENTRE HERRAMIENTAS (por #hash)
+     ======================================================= */
+  const modules = { localizacion: Localizacion, magnitud: Magnitud, alerta: Alerta };
+  let currentView = null;
+
+  function showView() {
+    let id = location.hash.replace('#', '') || 'inicio';
+    if (!document.getElementById(id) || !document.getElementById(id).classList.contains('view')) id = 'inicio';
+
+    if (currentView && modules[currentView]) modules[currentView].onHide();
+
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === id));
+    document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('active', a.dataset.view === id));
+
+    currentView = id;
+    if (modules[id]) modules[id].onShow();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', showView);
+  showView();
+
+  /* =======================================================
+     ZOOM DE SISMOGRAMAS (compartido)
+     ======================================================= */
+  (() => {
+    const modal = document.getElementById('imgModal');
+    const modalImg = document.getElementById('modalImg');
+    document.querySelectorAll('figure.sismo img').forEach(img => {
+      img.addEventListener('click', () => {
+        modalImg.src = img.src;
+        modal.style.display = 'flex';
+      });
+    });
+    modal.addEventListener('click', () => {
+      modal.style.display = 'none';
+      modalImg.src = '';
+    });
+  })();
+
+  /* =======================================================
+     SERVICE WORKER (PWA)
+     ======================================================= */
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+
+  /* Botón "Instalar como app" (Android / Chrome / Edge) */
+  (() => {
+    let deferred = null;
+    const box = document.getElementById('installBox');
+    const yaInstalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferred = e;
+      box.style.display = 'block';
+    });
+    document.getElementById('btnInstall').addEventListener('click', async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      await deferred.userChoice;
+      deferred = null;
+      box.style.display = 'none';
+    });
+    window.addEventListener('appinstalled', () => { box.style.display = 'none'; });
+
+    // iPhone/iPad no tienen botón automático: se muestran instrucciones
+    const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (esIOS && !yaInstalada) document.getElementById('iosHint').style.display = 'block';
+  })();
+  </script>
+</body>
+</html>
